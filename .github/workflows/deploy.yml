@@ -1,4 +1,4 @@
-name: Deploy UNIVERSUM to GitHub Pages
+name: Deploy UNIVERSUM v0.3.0 to GitHub Pages
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -19,15 +19,42 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Restore the complete v0.3.0 source when needed
+        shell: bash
+        run: |
+          if [ ! -f src/data/chapters.ts ]; then
+            cat .github/universum-v0.3.0/part*.b64 | base64 --decode > /tmp/universum-v0.3.0.tar.xz
+            echo "b2dbcbb69aedb5c9ce7ca4f8432ed759b0f343c197265cfd0eaa66c4642e2c82  /tmp/universum-v0.3.0.tar.xz" | sha256sum --check
+            tar -xJf /tmp/universum-v0.3.0.tar.xz -C .
+          fi
+          test -f src/data/chapters.ts
+          grep -q '"version": "0.3.0"' package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Restore project source
-        run: tar --skip-old-files -xzf .github/universum-source.tar.gz -C .
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Build
+      - name: Typecheck and build
         run: npm run build
+      - name: Publish readable Vite source to main
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('README.md')
+          s=p.read_text(encoding='utf-8')
+          s=s.replace('# UNIVERSUM — v0.2.0', '# UNIVERSUM — v0.3.0')
+          s=s.replace('## O que há na v0.2.0', '## Conteúdo científico da v0.3.0')
+          s=s.replace('A cena é vinculada ao identificador do capítulo científico (`chapterId`), e não a um percentual abstrato da rolagem. Cada estado visual tem uma intenção física específica:', 'A cena interpola continuamente a evolução entre âncoras de leitura, preservando a intenção física das etapas representadas:')
+          p.write_text(s, encoding='utf-8')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f src index.html package.json package-lock.json tsconfig.json vite.config.ts README.md .gitignore
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: expose complete UNIVERSUM v0.3.0 Vite source"
+            git push origin HEAD:main || echo "::warning::Could not publish expanded source tree automatically"
+          fi
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
         with:
@@ -35,6 +62,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+
   deploy:
     environment:
       name: github-pages
