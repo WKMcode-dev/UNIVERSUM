@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 22
       - name: Restore project source
-        run: tar -xzf .github/universum-source.tar.gz -C .
+        run: tar --skip-old-files -xzf .github/universum-source.tar.gz -C .
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Build
